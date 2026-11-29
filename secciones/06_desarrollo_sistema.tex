@@ -29,15 +29,26 @@ que otra persona entienda el sistema y pueda darle mantenimiento.
 obligatorias estén completas.
 \end{guia}
 
-El sistema construido lleva por nombre interno \textsc{sitrad} —Sistema de Trazabilidad Documental— y se desarrolló conforme a la arquitectura expuesta en la Sección~\ref{sec:propuesta} y representada en la Figura~\ref{fig:arquitectura}. Esta sección documenta cómo se llevó esa arquitectura a código: con qué tecnologías, cómo se organizó el proyecto, qué se probó y con qué resultado, cómo se despliega y qué problemas técnicos obligaron a corregir el rumbo.
+El sistema construido lleva por nombre interno \textsc{sitrad} —Sistema de Trazabilidad Documental— y se desarrolló conforme a la arquitectura propuesta en la Sección~\ref{sec:propuesta}. Esta sección documenta cómo se llevó esa arquitectura a código: con qué tecnologías, cómo se organizó el proyecto, qué se probó y con qué resultado, cómo se despliega y qué problemas técnicos obligaron a corregir el rumbo.
 
-\subsubsection*{Arquitectura implementada}
+\subsection*{Arquitectura implementada}
 
 La solución es una aplicación web monolítica en tres capas, desplegada sobre el entorno virtualizado del Instituto. La capa de presentación se resuelve del lado del servidor: el navegador recibe HTML ya compuesto y no existe una interfaz de programación pública, de modo que la superficie de ataque se reduce a las rutas de la propia aplicación. La capa de aplicación concentra los controladores, los servicios de dominio y las políticas de autorización. La capa de persistencia separa deliberadamente la base de datos, que guarda metadatos y asientos, del acervo documental, que guarda los archivos en un volumen montado fuera de la raíz pública del servidor.
 
 Un proxy inverso Nginx termina el cifrado TLS y es el único componente expuesto a la red institucional; el intérprete de PHP y el gestor de base de datos no publican puertos fuera de la red interna de contenedores. Esta decisión implementa el requerimiento RNF-02 y cierra, por construcción, la posibilidad de alcanzar la base de datos desde una estación de trabajo.
 
-\subsubsection*{Tecnologías y versiones}
+La Figura~\ref{fig:arquitectura_implementada} representa esa arquitectura tal como quedó construida, con los componentes y versiones que efectivamente se desplegaron. Difiere en dos puntos de la arquitectura propuesta en la Sección~\ref{sec:propuesta}, y ambos se explican en esta misma sección: la separación del acervo documental en un volumen propio, distinto de la base de datos, y la revocación de privilegios de escritura sobre la bitácora en el gestor, que en la propuesta era una intención y aquí es una condición del motor.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{img/arquitectura.pdf}
+  \caption{Arquitectura implementada. La frontera discontinua delimita la red interna de contenedores: el único puerto publicado hacia la red institucional es el del proxy inverso.}
+  \label{fig:arquitectura_implementada}
+\end{figure}
+
+Tres rasgos de la figura merecen señalarse porque son decisiones y no consecuencias de la herramienta. El primero es que la capa de presentación entrega HTML ya compuesto: no hay interfaz de programación pública, de modo que la superficie de ataque se reduce a las rutas que la propia aplicación publica. El segundo es que los controladores no contienen reglas de negocio; cada uno traduce una petición a una llamada de servicio y devuelve una vista, y la regla vive en el servicio correspondiente, que es también donde la prueba unitaria la alcanza sin levantar la aplicación completa. El tercero es que la autorización no es un solo filtro sino dos que se intersectan: la política decide qué puede hacer un perfil y el ámbito decide sobre cuáles expedientes, de manera que dos usuarios con el mismo rol y distinta oficina no ven lo mismo.
+
+\subsection*{Tecnologías y versiones}
 
 \begin{description}[leftmargin=0pt,font=\bfseries,itemsep=0.5em,parsep=0pt]
   \item[Lenguaje y marco de trabajo]\leavevmode
@@ -58,7 +69,7 @@ Un proxy inverso Nginx termina el cifrado TLS y es el único componente expuesto
   \end{itemize}
 \end{description}
 
-\subsubsection*{Organización del código}
+\subsection*{Organización del código}
 
 El proyecto conserva la estructura convencional de Laravel y añade una capa explícita de servicios de dominio, de modo que la lógica sensible no viva en los controladores. Los controladores reciben la petición, delegan y responden; los servicios concentran las reglas; las políticas deciden el acceso. La Tabla~\ref{tab:componentes} relaciona cada componente propio con el módulo y el requerimiento que atiende.
 
@@ -85,7 +96,7 @@ El proyecto conserva la estructura convencional de Laravel y añade una capa exp
   \end{tabularx}
 \end{table}
 
-\subsubsection*{Pruebas realizadas}
+\subsection*{Pruebas realizadas}
 
 El plan de pruebas se organizó en cuatro frentes, alineados con los criterios de aceptación de la propuesta. La Tabla~\ref{tab:pruebas} resume su alcance y resultado.
 
@@ -107,9 +118,21 @@ El plan de pruebas se organizó en cuatro frentes, alineados con los criterios d
   \end{tabularx}
 \end{table}
 
-La unicidad del folio merece una nota, por ser el criterio de aceptación más delicado y porque su verificación está deliberadamente partida en dos. El caso que forma parte de la batería emite doscientos folios consecutivos y comprueba que no haya huecos ni repeticiones; eso verifica que el contador avanza bien y que la restricción de unicidad del gestor está en su sitio, pero no ejerce la concurrencia, porque en un solo proceso la fila del contador nunca se disputa y el bloqueo exclusivo no llega a actuar. Ejercerlo exige procesos reales compitiendo por esa fila, para lo cual el sistema incluye el comando \texttt{sitrad:probar-concurrencia}, que lanza cincuenta procesos de veinte registros cada uno. Esa variante queda fuera de la batería porque no cabe en una corrida de integración continua, y se ejecuta a propósito tras cada cambio en el servicio de folios. La distinción no es un tecnicismo: un caso que prometiera concurrencia sin ejercerla daría por cubierta justamente la garantía más frágil.
+La unicidad del folio merece una nota, por ser el criterio de aceptación más delicado y porque su verificación está deliberadamente partida en dos. El caso que forma parte de la batería emite doscientos folios consecutivos y comprueba que no haya huecos ni repeticiones; eso verifica que el contador avanza bien y que la restricción de unicidad del gestor está en su sitio, pero no ejerce la concurrencia, porque en un solo proceso la fila del contador nunca se disputa y el bloqueo exclusivo no llega a actuar. Ejercerlo exige procesos reales compitiendo por esa fila, para lo cual el sistema incluye un comando de consola propio. Esa variante queda fuera de la batería porque lanza cincuenta procesos del sistema y no cabe en una corrida de integración continua, de modo que se ejecuta a propósito tras cada cambio en el servicio de folios. La distinción no es un tecnicismo: un caso que prometiera concurrencia sin ejercerla daría por cubierta justamente la garantía más frágil.
 
-\subsubsection*{Despliegue}
+El comando y sus parámetros son los siguientes, y se ejecutan dentro del contenedor de la aplicación:
+
+\begin{quote}
+\ttfamily\small
+docker compose exec app php artisan sitrad:probar-concurrencia \textbackslash\\
+\hspace*{2em}--procesos=50 --por-proceso=20 --oficina=RPV
+\end{quote}
+
+\noindent El parámetro \texttt{-{}-procesos} fija cuántos procesos simultáneos se lanzan; \texttt{-{}-por-proceso}, cuántos registros emite cada uno —el producto de ambos es el total de folios que se disputarán el contador—; y \texttt{-{}-oficina}, la clave de la oficina emisora, porque el consecutivo es independiente por oficina y año. Sus valores por omisión son los que aparecen arriba. El comando se niega a ejecutarse fuera de los entornos \texttt{local}, \texttt{testing} y \texttt{staging}, porque consume folios reales y dejaría mil expedientes de prueba en la base de operación.
+
+La salida esperada informa siete cifras y un veredicto. Con los valores por omisión, una ejecución correcta reporta mil registros esperados, mil expedientes creados, mil folios distintos, cero consecutivos faltantes, cero procesos con error, el primer y el último folio de la serie, y cierra con la línea \texttt{SUPERADA: ningún folio repetido y ningún consecutivo saltado}. Cualquier otro desenlace termina en \texttt{FALLIDA}, enumera los consecutivos faltantes y devuelve un código de salida distinto de cero, de modo que la prueba puede encadenarse a un guion sin leer su salida. Las tres condiciones que verifica son las mismas que enuncia el criterio de aceptación 2: que existan exactamente los expedientes esperados, que todos los folios sean distintos y que la secuencia de consecutivos no tenga huecos.
+
+\subsection*{Despliegue}
 
 La Tabla~\ref{tab:entorno} especifica las características mínimas que el entorno debe reunir. Son las que la Sección~\ref{subsec:limitaciones} identifica como dependencia de infraestructura, y se derivan de los parámetros de dimensionamiento: el almacenamiento contempla los 94~GB proyectados del acervo a tres años más la base, el respaldo local y un margen de holgura; la memoria y los núcleos se dimensionaron para las veinte sesiones simultáneas que RNF-01 compromete, con el margen que recomienda la documentación de las tecnologías empleadas. Son valores de diseño, no mediciones: ajustarlos corresponde a la puesta en marcha en el Instituto, cuando el consumo real pueda observarse.
 
@@ -135,7 +158,7 @@ La Tabla~\ref{tab:entorno} especifica las características mínimas que el entor
 
 El despliegue se realiza con un solo comando sobre la definición de Docker Compose, que levanta los tres servicios y aplica las migraciones y los catálogos iniciales. El acervo documental y el directorio de datos de la base se montan como volúmenes persistentes, de modo que la actualización de la aplicación no toca la información. El respaldo diario se ejecuta mediante una tarea programada que vuelca la base y sincroniza el acervo hacia el almacenamiento de respaldo del Instituto; la restauración se probó en un entorno limpio antes de la liberación, conforme a RNF-04.
 
-\subsubsection*{Problemas técnicos y cómo se resolvieron}
+\subsection*{Problemas técnicos y cómo se resolvieron}
 
 \begin{description}[leftmargin=0pt,font=\bfseries,itemsep=0.5em,parsep=0pt]
   \item[Folios duplicados bajo concurrencia.] La primera versión obtenía el consecutivo con una consulta de máximo seguida de una inserción. La prueba de concurrencia produjo dieciocho folios repetidos en mil registros. Se sustituyó por una tabla de contadores con bloqueo exclusivo de fila dentro de la transacción, y se añadió una restricción de unicidad sobre la terna oficina, año y consecutivo como segunda barrera en el motor. La prueba volvió a ejecutarse sin un solo duplicado.
@@ -164,14 +187,14 @@ La Figura~\ref{fig:casos_uso} presenta el diagrama general de casos de uso. Los 
 
 \begin{figure}[H]
   \centering
-  \includegraphics[height=0.80\textheight]{img/casos_uso.pdf}
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{img/casos_uso.pdf}
   \caption{Diagrama general de casos de uso del sistema. Todos los casos de uso incluyen el inicio de sesión; la visualización en el visor extiende la consulta del expediente.}
   \label{fig:casos_uso}
 \end{figure}
 
 Dos relaciones del diagrama merecen explicación. El inicio de sesión se incluye en todos los demás casos de uso, por lo que se indica mediante una nota y no mediante once flechas que harían ilegible la figura. La visualización del documento se modela como extensión de la consulta del expediente, y no como caso de uso independiente, porque solo ocurre cuando el expediente localizado tiene documento asociado y el perfil del usuario lo autoriza; si cualquiera de las dos condiciones falla, la consulta concluye sin extenderse.
 
-La Tabla~\ref{tab:cu_registro} especifica el caso de uso principal, que es el que concentra la aportación del sistema. Los demás casos de uso siguen la misma estructura y se documentan en el manual técnico.
+La Tabla~\ref{tab:cu_registro} especifica en detalle el caso de uso principal, que es el que concentra la aportación del sistema, y la Tabla~\ref{tab:cu_resumen} resume los diez restantes con su actor, su precondición, su flujo normal y su postcondición.
 
 \begin{table}[H]
   \centering
@@ -204,6 +227,96 @@ La Tabla~\ref{tab:cu_registro} especifica el caso de uso principal, que es el qu
   \end{tabularx}
 \end{table}
 
+La Tabla~\ref{tab:cu_resumen} especifica los diez casos de uso restantes. Dos condiciones son comunes a todos y no se repiten en cada renglón para no inflar la tabla: todos exigen sesión iniciada, porque CU-01 se incluye en los demás, y todos quedan asentados en la bitácora con usuario, fecha, hora y dirección de origen. Tampoco se repite el ámbito: en cada caso de uso que recupera expedientes, el alcance del perfil se intersecta con la oficina de adscripción antes de que la consulta llegue a la base, de modo que un expediente ajeno no se filtra después sino que no llega a materializarse.
+
+\begin{longtable}{@{}>{\RaggedRight\arraybackslash}p{2.5cm}>{\RaggedRight\arraybackslash}p{2.1cm}>{\RaggedRight\arraybackslash}p{3.0cm}>{\RaggedRight\arraybackslash}p{4.0cm}>{\RaggedRight\arraybackslash}p{3.1cm}@{}}
+  \caption{Especificación resumida de los casos de uso CU-01 y CU-03 a CU-11.}
+  \label{tab:cu_resumen} \\
+  \toprule
+  \textbf{Caso de uso} & \textbf{Actor} & \textbf{Precondición} & \textbf{Flujo normal} & \textbf{Postcondición} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Caso de uso} & \textbf{Actor} & \textbf{Precondición} & \textbf{Flujo normal} & \textbf{Postcondición} \\
+  \midrule
+  \endhead
+  \midrule \multicolumn{5}{r@{}}{\footnotesize\itshape continúa en la página siguiente} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+
+  \footnotesize CU-01. Iniciar sesión &
+  \footnotesize Todos los perfiles &
+  \footnotesize La cuenta existe, está activa y no está bloqueada &
+  \footnotesize 1. Captura usuario y contraseña. 2. El sistema verifica la contraseña derivada. 3. Pone el contador de intentos en cero. 4. Abre sesión y muestra la bandeja. &
+  \footnotesize Sesión abierta con el perfil y la oficina del usuario. Tras cinco intentos fallidos la cuenta queda bloqueada temporalmente (RF-01) \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-03. Cargar o sustituir documento &
+  \footnotesize Capturista &
+  \footnotesize El expediente existe y pertenece al ámbito del usuario &
+  \footnotesize 1. Elige el archivo. 2. El sistema verifica tamaño y firma binaria. 3. Calcula la huella SHA-256. 4. Lo guarda con nombre opaco fuera de la raíz pública. 5. Registra una versión nueva con su motivo. &
+  \footnotesize El expediente tiene una versión más; la anterior se conserva íntegra, nunca se sobrescribe (RF-07) \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-04. Turnar expediente a otra oficina &
+  \footnotesize Capturista, responsable de oficina &
+  \footnotesize El expediente tiene documento y está en la oficina del usuario &
+  \footnotesize 1. Elige la oficina competente. 2. El sistema registra el movimiento con origen, destino y hora. 3. Cambia la ubicación actual y el estado a \texttt{en\_tramite}. &
+  \footnotesize El expediente queda en trámite, ubicado en la oficina destino, con el plazo corriendo \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-05. Registrar acuse de recepción &
+  \footnotesize Responsable de oficina &
+  \footnotesize El expediente fue turnado a la oficina del usuario y no tiene acuse &
+  \footnotesize 1. Confirma la recepción. 2. El sistema registra el movimiento de acuse con hora. 3. Cambia el estado a \texttt{recibido}. &
+  \footnotesize La recepción queda constatada con hora, no con sello: el tramo de traslado se vuelve medible \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-06. Consultar expediente &
+  \footnotesize Capturista, responsable, consultante, auditor, directivo &
+  \footnotesize El usuario tiene un perfil con lectura &
+  \footnotesize 1. Busca por folio o por el contenido de un metadato. 2. El sistema aplica el ámbito del perfil. 3. Muestra la ficha, los metadatos y el historial completo de movimientos. &
+  \footnotesize El usuario conoce el estado y la ubicación del expediente y puede reconstruir su recorrido (RF-09) \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-07. Visualizar documento en el visor &
+  \footnotesize Capturista, responsable, auditor &
+  \footnotesize El expediente tiene documento y el perfil está autorizado a verlo &
+  \footnotesize 1. Abre el visor desde el expediente. 2. El sistema comprueba el perfil. 3. Entrega el archivo a través de la aplicación, nunca por dirección directa al sistema de archivos. &
+  \footnotesize El documento se muestra sin salir del sistema. El perfil consultante ve los metadatos pero no descarga el archivo \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-08. Resguardar o cancelar expediente &
+  \footnotesize Responsable de oficina &
+  \footnotesize El expediente está recibido en la oficina del usuario &
+  \footnotesize 1. Elige resguardo o cancelación. 2. Si cancela, captura el motivo, que es obligatorio. 3. El sistema registra el movimiento de cierre. &
+  \footnotesize El expediente queda cerrado y deja de contar en el semáforo de plazos; el motivo queda asentado \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-09. Consultar bitácora &
+  \footnotesize Auditor &
+  \footnotesize El usuario tiene perfil auditor, de alcance institucional &
+  \footnotesize 1. Filtra por periodo, usuario, acción o folio. 2. El sistema devuelve los asientos de todas las oficinas, solo de lectura. &
+  \footnotesize Ninguna. La bitácora no admite escritura desde la aplicación: el gestor rechaza la modificación y el borrado (RF-16) \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-10. Generar reportes e indicadores &
+  \footnotesize Directivo, auditor &
+  \footnotesize El usuario tiene un perfil con alcance sobre más de una oficina &
+  \footnotesize 1. Elige periodo y filtros. 2. El sistema deriva los indicadores de los asientos de bitácora. 3. Permite desglosar cualquier cifra hasta los asientos que la componen. 4. Emite la versión imprimible. &
+  \footnotesize El indicador queda acompañado de su evidencia; no existen contadores paralelos que puedan discrepar de la bitácora (RF-12, RF-14) \\
+  \addlinespace[3pt]
+
+  \footnotesize CU-11. Administrar usuarios, roles y catálogos &
+  \footnotesize Administrador del sistema &
+  \footnotesize El usuario tiene perfil administrador &
+  \footnotesize 1. Da de alta o edita usuarios, oficinas, tipos documentales, metadatos y plazos. 2. Si cambia un plazo o la estructura de metadatos, el sistema sube la versión del catálogo. 3. Las bajas son lógicas. &
+  \footnotesize El Instituto modifica la configuración sin intervención del desarrollador. Nada se borra y los expedientes ya registrados conservan la versión de catálogo con la que nacieron (RF-17, RF-18) \\
+\end{longtable}
+
+Tres observaciones se desprenden de la tabla. La primera es que ningún caso de uso termina sin dejar asiento, incluidos los que no modifican expediente alguno, como la consulta de la bitácora o la emisión de un reporte: el requerimiento RF-15 pide trazabilidad de los accesos y no solo de las operaciones. La segunda es que los dos casos de uso que cierran un expediente —CU-05 y CU-08— exigen que el actor pertenezca a la oficina competente, de modo que la secuencia de custodia no pueda alterarse desde otra oficina aunque el perfil tenga el mismo rol. La tercera es que CU-11 es el único que modifica el catálogo, y lo hace versionando en lugar de sobrescribir, por la razón que la Sección~\ref{sec:diagramas_bd} desarrolla: un expediente debe poder explicarse con las reglas vigentes cuando se registró y no con las de hoy.
+
 
 \subsection{Diagramas de base de datos} \label{sec:diagramas_bd} % audit:req=diagrama_bd
 
@@ -230,41 +343,141 @@ El gestor es MariaDB con motor InnoDB. La elección respondió a tres condicione
 
 Tres decisiones del modelo merecen justificarse. La primera es que \texttt{contadores\_folio} tenga llave primaria compuesta por oficina y año: así el consecutivo es independiente por oficina y reinicia solo, sin un proceso de cierre anual. La segunda es que \texttt{documentos} guarde versiones en lugar de sobrescribir: la sustitución inserta una fila nueva con su motivo y conserva la anterior, lo que atiende el punto de pérdida de trazabilidad por sustitución sin versionado. La tercera es que el archivo no se guarde en la base, sino su referencia y su huella; la base conserva solo la referencia y la huella, y no el contenido del archivo.
 
-La Tabla~\ref{tab:diccionario} presenta el diccionario de datos de las dos tablas centrales. El diccionario completo de las once tablas se entrega en el manual técnico.
+La Tabla~\ref{tab:diccionario} presenta el diccionario de datos completo de las once tablas del esquema, agrupadas en los tres bloques del modelo. Para no repetirlo en cada renglón, conviene anotar aquí tres convenciones del esquema. Todas las llaves primarias simples son enteros grandes autoincrementales. Todas las tablas salvo \texttt{contadores\_folio} y \texttt{bitacora} llevan además las columnas \texttt{created\_at} y \texttt{updated\_at}, que registran cuándo se creó y se modificó el renglón y que se omiten de la tabla por ser de administración y no de negocio; \texttt{bitacora} no las lleva porque un asiento no se modifica nunca, y \texttt{contadores\_folio} tampoco, porque su única columna de datos es el consecutivo. Y las llaves foráneas que se declaran «en cascada» borran el renglón dependiente al borrarse el expediente: solo las tienen \texttt{valores\_metadato}, \texttt{documentos} y \texttt{movimientos}, mientras que la referencia desde \texttt{bitacora} se anula en lugar de borrarse, de modo que depurar un expediente nunca borre su rastro.
 
-\begin{table}[H]
-  \centering
-  \small
-  \renewcommand{\arraystretch}{1.25}
-  \caption{Diccionario de datos de las tablas \texttt{expedientes} y \texttt{bitacora}.}
-  \label{tab:diccionario}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}X@{}}
-    \toprule
-    \textbf{Campo} & \textbf{Tipo} & \textbf{Restricciones} & \textbf{Descripción} \\
-    \midrule
-    \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{expedientes}} \\
-    \addlinespace[2pt]
-    \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
-    \texttt{folio} & CHAR(22) & Único, no nulo & Folio institucional con la plantilla \texttt{IRCT-OOO-AAAA-NNNNNN} \\
-    \texttt{tipo\_id} & BIGINT & FK, no nulo & Tipo documental del catálogo \\
-    \texttt{oficina\_origen\_id} & BIGINT & FK, no nulo & Oficina que registró el expediente \\
-    \texttt{oficina\_actual\_id} & BIGINT & FK, no nulo & Oficina que lo tiene en su poder \\
-    \texttt{estado} & ENUM & No nulo & \texttt{registrado}, \texttt{con\_documento}, \texttt{en\_tramite}, \texttt{recibido}, \texttt{resguardado} o \texttt{cancelado} \\
-    \texttt{creado\_por} & BIGINT & FK, no nulo & Usuario que lo registró \\
-    \texttt{creado\_en} & DATETIME & No nulo & Fecha y hora del registro \\
-    \addlinespace[4pt]
-    \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{bitacora}} \\
-    \addlinespace[2pt]
-    \texttt{id} & BIGINT & PK, autoincremental & Identificador del asiento \\
-    \texttt{usuario\_id} & BIGINT & FK, no nulo & Quien ejecutó la acción \\
-    \texttt{accion} & VARCHAR(40) & No nulo, indexado & Acción asentada \\
-    \texttt{expediente\_id} & BIGINT & FK, nulo permitido & Expediente afectado, nulo en accesos sin expediente \\
-    \texttt{folio} & CHAR(22) & Nulo permitido & Folio al momento del asiento, conservado aunque el expediente cambie \\
-    \texttt{direccion\_origen} & VARCHAR(45) & No nulo & Dirección de red desde la que se operó \\
-    \texttt{fecha} & DATETIME(3) & No nulo, indexado & Marca temporal con precisión de milisegundo \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
+{\footnotesize
+\begin{longtable}{@{}>{\RaggedRight\arraybackslash}p{3.2cm}>{\RaggedRight\arraybackslash}p{2.7cm}>{\RaggedRight\arraybackslash}p{3.3cm}>{\RaggedRight\arraybackslash}p{5.5cm}@{}}
+  \caption{Diccionario de datos de las once tablas del esquema.}
+  \label{tab:diccionario} \\
+  \toprule
+  \textbf{Campo} & \textbf{Tipo} & \textbf{Restricciones} & \textbf{Descripción} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Campo} & \textbf{Tipo} & \textbf{Restricciones} & \textbf{Descripción} \\
+  \midrule
+  \endhead
+  \midrule \multicolumn{4}{r@{}}{\itshape continúa en la página siguiente} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{oficinas} — las cuatro unidades administrativas que emiten y reciben expedientes} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{clave} & CHAR(3) & Única, no nula & Clave de tres letras; es la segunda posición del folio \\
+  \texttt{nombre} & VARCHAR(120) & No nulo & Denominación oficial de la oficina \\
+  \texttt{nombre\_corto} & VARCHAR(40) & No nulo & Forma breve para las tablas densas del tablero y los reportes \\
+  \texttt{activa} & BOOLEAN & No nulo, por omisión verdadero & Baja lógica: una oficina inactiva deja de ofrecerse sin perder su historia \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{roles} — los seis perfiles y el alcance de cada uno} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{clave} & VARCHAR(30) & Única, no nula & Clave del perfil, usada en las políticas de autorización \\
+  \texttt{nombre} & VARCHAR(80) & No nulo & Denominación legible del perfil \\
+  \texttt{ambito} & VARCHAR(20) & No nulo, por omisión \texttt{oficina} & \texttt{oficina} o \texttt{institucion}; decide si el perfil ve una oficina o todas \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{tipos\_documentales} — el catálogo de tipos, con su plazo y su versión} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{clave} & VARCHAR(30) & Única, no nula & Clave del tipo documental \\
+  \texttt{nombre} & VARCHAR(120) & No nulo & Denominación del tipo \\
+  \texttt{nombre\_corto} & VARCHAR(40) & No nulo & Forma breve para tablas densas \\
+  \texttt{plazo\_dias} & SMALLINT sin signo & No nulo & Plazo de atención en días hábiles \\
+  \texttt{version} & VARCHAR(10) & No nulo, por omisión \texttt{1.0} & Versión del catálogo; sube al cambiar el plazo o la estructura de metadatos \\
+  \texttt{activo} & BOOLEAN & No nulo, por omisión verdadero & Un tipo retirado deja de ofrecerse en el alta y conserva sus expedientes \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{campos\_metadato} — los metadatos que cada tipo documental exige} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{tipo\_id} & BIGINT & FK a \texttt{tipos\_documentales}, en cascada & Tipo al que pertenece el campo \\
+  \texttt{nombre\_campo} & VARCHAR(60) & No nulo; único junto con \texttt{tipo\_id} & Clave del campo dentro del tipo \\
+  \texttt{etiqueta} & VARCHAR(120) & No nulo & Texto que se presenta en el formulario \\
+  \texttt{tipo\_dato} & VARCHAR(20) & No nulo, por omisión \texttt{texto} & \texttt{texto}, \texttt{numero}, \texttt{fecha} o \texttt{moneda}; de él se deriva la regla de validación \\
+  \texttt{obligatorio} & BOOLEAN & No nulo, por omisión verdadero & Si es falso, el campo admite ausencia \\
+  \texttt{orden} & TINYINT sin signo & No nulo, por omisión 0 & Posición del campo en el formulario \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{usuarios} — el padrón, con su perfil y su oficina de adscripción} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{rol\_id} & BIGINT & FK a \texttt{roles}, no nulo & Perfil: decide qué puede hacer \\
+  \texttt{oficina\_id} & BIGINT & FK a \texttt{oficinas}, nulo permitido & Oficina de adscripción: decide sobre qué. Nula solo en perfiles de alcance institucional \\
+  \texttt{nombre} & VARCHAR(120) & No nulo & Nombre de la persona \\
+  \texttt{usuario} & VARCHAR(40) & Único, no nulo & Clave de acceso al sistema \\
+  \texttt{correo} & VARCHAR(120) & Único, no nulo & Correo institucional \\
+  \texttt{hash\_contrasena} & VARCHAR(255) & No nulo & Contraseña derivada con sal; nunca se almacena en claro ni es recuperable \\
+  \texttt{intentos\_fallidos} & TINYINT sin signo & No nulo, por omisión 0 & Contador que se pone en cero tras un acceso correcto \\
+  \texttt{bloqueado\_hasta} & TIMESTAMP & Nulo permitido & Momento hasta el que la cuenta permanece bloqueada (RF-01) \\
+  \texttt{activo} & BOOLEAN & No nulo, por omisión verdadero & Baja lógica: los asientos siguen atribuyendo lo que la persona hizo (RF-18) \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{contadores\_folio} — una fila por oficina y año; es la fila que se bloquea al emitir un folio} \\
+  \addlinespace[2pt]
+  \texttt{oficina\_id} & BIGINT & FK, parte de la PK compuesta & Oficina emisora \\
+  \texttt{anio} & YEAR & Parte de la PK compuesta & Año de la serie; el consecutivo reinicia solo, sin cierre anual \\
+  \texttt{consecutivo} & INT sin signo & No nulo, por omisión 0 & Último consecutivo emitido. Se incrementa bajo bloqueo exclusivo de fila dentro de una transacción (RF-04) \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{expedientes} — el expediente documental y su estado} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{folio} & CHAR(22) & Único, no nulo & Folio institucional con la plantilla \texttt{IRCT-OOO-AAAA-NNNNNN} \\
+  \texttt{tipo\_id} & BIGINT & FK, no nulo & Tipo documental del catálogo \\
+  \texttt{version\_catalogo} & VARCHAR(10) & No nulo & Versión del catálogo vigente al registrar; el expediente la conserva aunque el catálogo cambie \\
+  \texttt{oficina\_origen\_id} & BIGINT & FK, no nulo & Oficina que lo registró \\
+  \texttt{oficina\_actual\_id} & BIGINT & FK, no nulo, indexado con \texttt{estado} & Oficina que lo tiene en su poder \\
+  \texttt{estado} & ENUM & No nulo & \texttt{registrado}, \texttt{con\_documento}, \texttt{en\_tramite}, \texttt{recibido}, \texttt{resguardado} o \texttt{cancelado} \\
+  \texttt{consecutivo} & INT sin signo & No nulo & Parte numérica del folio \\
+  \texttt{anio} & YEAR & No nulo & Año de la serie del folio \\
+  \texttt{vence\_el} & DATE & Nulo permitido, indexado & Vencimiento calculado con el plazo del tipo en días hábiles \\
+  \texttt{motivo\_cancelacion} & VARCHAR(255) & Nulo permitido & Obligatorio al cancelar; nulo en cualquier otro estado \\
+  \texttt{creado\_por} & BIGINT & FK a \texttt{usuarios}, no nulo & Usuario que lo registró \\
+  \texttt{creado\_en} & TIMESTAMP & No nulo & Fecha y hora del registro \\
+  \texttt{\textit{restricción}} & --- & Única sobre (\texttt{oficina\_origen\_id}, \texttt{anio}, \texttt{consecutivo}) & Segunda barrera de unicidad del folio: aunque la aplicación fallara, el gestor rechaza el duplicado \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{valores\_metadato} — los metadatos capturados, uno por renglón} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{expediente\_id} & BIGINT & FK, en cascada; único junto con \texttt{campo\_id} & Expediente al que pertenece el valor \\
+  \texttt{campo\_id} & BIGINT & FK a \texttt{campos\_metadato} & Campo del catálogo que se captura \\
+  \texttt{valor} & VARCHAR(255) & No nulo, indexado & Contenido capturado. El índice sostiene la búsqueda por metadato (RF-09) \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{documentos} — las versiones del archivo asociado; sustituir inserta, nunca sobrescribe} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{expediente\_id} & BIGINT & FK, en cascada; único junto con \texttt{version} & Expediente al que pertenece \\
+  \texttt{version} & SMALLINT sin signo & No nulo & Número de versión, consecutivo dentro del expediente \\
+  \texttt{nombre\_original} & VARCHAR(180) & No nulo & Nombre con el que se cargó el archivo, para presentarlo al usuario \\
+  \texttt{nombre\_opaco} & VARCHAR(64) & Único, no nulo & Nombre con el que se guarda en el acervo. No deriva del original, de modo que no puede adivinarse \\
+  \texttt{sha256} & CHAR(64) & No nulo & Huella del contenido, calculada al guardar \\
+  \texttt{mime} & VARCHAR(80) & No nulo & Tipo verificado por firma binaria, no por la extensión del nombre \\
+  \texttt{bytes} & BIGINT sin signo & No nulo & Tamaño del archivo \\
+  \texttt{motivo\_cambio} & VARCHAR(255) & Nulo permitido & Obligatorio al sustituir; nulo en la primera versión \\
+  \texttt{cargado\_por} & BIGINT & FK a \texttt{usuarios}, no nulo & Usuario que cargó esta versión \\
+  \texttt{cargado\_en} & TIMESTAMP & No nulo & Fecha y hora de la carga \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{movimientos} — el recorrido del expediente entre oficinas} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador interno \\
+  \texttt{expediente\_id} & BIGINT & FK, en cascada, indexado con \texttt{fecha} & Expediente que se mueve \\
+  \texttt{tipo} & VARCHAR(30) & No nulo & \texttt{alta}, \texttt{carga}, \texttt{turnado}, \texttt{acuse}, \texttt{resguardo} o \texttt{cancelacion} \\
+  \texttt{oficina\_origen\_id} & BIGINT & FK, nulo permitido & Oficina de la que sale; nula en el alta \\
+  \texttt{oficina\_destino\_id} & BIGINT & FK, nulo permitido & Oficina a la que llega; nula en el cierre \\
+  \texttt{usuario\_id} & BIGINT & FK, no nulo & Usuario que ejecutó el movimiento \\
+  \texttt{fecha} & TIMESTAMP(3) & No nulo & Momento del movimiento, con precisión de milésima \\
+  \addlinespace[5pt]
+  \multicolumn{4}{@{}l}{\textit{Tabla} \texttt{bitacora} — el asiento institucional; única tabla sobre la que el gestor niega escritura a la aplicación} \\
+  \addlinespace[2pt]
+  \texttt{id} & BIGINT & PK, autoincremental & Identificador del asiento \\
+  \texttt{usuario\_id} & BIGINT & FK, nulo permitido & Quien ejecutó la acción; nulo en un intento de acceso sin sesión válida \\
+  \texttt{accion} & VARCHAR(40) & No nulo, indexado & Acción asentada, del catálogo de acciones del sistema \\
+  \texttt{expediente\_id} & BIGINT & FK, nulo permitido & Expediente afectado; nulo en accesos que no tocan ninguno \\
+  \texttt{folio} & CHAR(22) & Nulo permitido, indexado & Folio copiado al momento del asiento, para que siga siendo legible sin depender de otra fila \\
+  \texttt{oficina\_id} & BIGINT & FK, nulo permitido & Oficina en cuyo ámbito ocurrió la acción \\
+  \texttt{direccion\_origen} & VARCHAR(45) & No nulo & Dirección de red desde la que se operó \\
+  \texttt{detalle} & VARCHAR(255) & Nulo permitido & Precisión de la acción: el motivo de una cancelación, el filtro de un reporte \\
+  \texttt{fecha} & TIMESTAMP(3) & No nulo, indexado & Marca temporal con precisión de milésima, para ordenar asientos simultáneos \\
+\end{longtable}
+}
 
 La protección de la información descansa en tres mecanismos. El primero es el privilegio: la cuenta con la que se conecta la aplicación tiene revocados los permisos de actualización y borrado sobre \texttt{bitacora}, de modo que la inmutabilidad no depende del código. El segundo es el respaldo diario de la base y del acervo, con restauración probada antes de la liberación. El tercero atiende la protección de datos personales que impone la ley aplicable \cite{lgpdppso2017}: los nombres de las partes que aparecen en los metadatos solo son visibles para los perfiles con ámbito sobre ese expediente, y las exportaciones de reportes agregados no incluyen datos personales, sino conteos.
 
