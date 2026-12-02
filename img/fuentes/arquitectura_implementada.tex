@@ -1,0 +1,92 @@
+\documentclass[border=8pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,mexico]{babel}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\scriptsize,
+  caja/.style={rectangle, draw=black!55, fill=white, rounded corners=1.5pt,
+               align=center, inner sep=4pt},
+  comp/.style={caja, text width=36mm, minimum height=9mm},
+  ancho/.style={caja, text width=78mm, minimum height=9mm},
+  almacen/.style={caja, text width=36mm, minimum height=11mm},
+  flecha/.style={-{Latex[length=1.8mm]}, draw=black!60},
+  nota/.style={font=\tiny, text=black!60, align=left, inner sep=2pt},
+  capa/.style={rectangle, draw=black!30, rounded corners=2pt, inner sep=6pt},
+  etiqueta/.style={font=\tiny\bfseries, text=black!55}
+]
+
+% ============ cliente ============
+\node[ancho] (cliente)
+  {Estación de trabajo del Instituto\\[1pt]
+   \tiny navegador · HTML ya compuesto, sin cadena de compilación en el cliente};
+
+% ============ proxy ============
+\node[ancho, below=9mm of cliente] (proxy)
+  {\textbf{Nginx 1.27} — proxy inverso\\[1pt]
+   \tiny termina TLS 1.2/1.3 · único puerto publicado: 8443};
+
+\draw[flecha] (cliente) -- node[nota, right=1pt] {HTTPS} (proxy);
+
+% ============ capa de presentacion ============
+\node[ancho, below=14mm of proxy] (presentacion)
+  {\textbf{Presentación} — plantillas Blade\\[1pt]
+   \tiny compuesta en el servidor · sin interfaz de programación pública};
+
+\draw[flecha] (proxy) -- node[nota, right=1pt, pos=0.25] {FastCGI} (presentacion);
+
+% ============ capa de aplicacion ============
+\node[comp, below left=9mm and -37mm of presentacion] (control)
+  {Controladores\\\tiny un caso de uso por acción};
+\node[comp, right=5mm of control] (politicas)
+  {Políticas y ámbito\\\tiny rol $\cap$ oficina de adscripción};
+\node[ancho, below=5mm of control.south east, anchor=north] (servicios)
+  {Servicios de dominio\\[1pt]
+   \tiny folio · catálogo · acervo · días hábiles · indicadores · bitácora};
+
+\begin{scope}[on background layer]
+  \node[capa, fit=(control)(politicas)(servicios)] (aplicacion) {};
+\end{scope}
+\node[etiqueta, anchor=west] at ([xshift=2pt,yshift=-3pt]aplicacion.north west) {CAPA DE APLICACIÓN};
+\draw[flecha] (presentacion.south) -- (presentacion.south |- aplicacion.north);
+
+
+
+% ============ capa de persistencia ============
+\node[almacen, below left=11mm and -37mm of servicios] (bd)
+  {\textbf{MariaDB 10.11} (InnoDB)\\[1pt]
+   \tiny metadatos y asientos\\ \tiny sin puerto publicado};
+\node[almacen, right=5mm of bd] (acervo)
+  {\textbf{Acervo documental}\\[1pt]
+   \tiny volumen fuera de la raíz pública\\ \tiny nombre opaco · SHA-256};
+
+\begin{scope}[on background layer]
+  \node[capa, fit=(bd)(acervo)] (persistencia) {};
+\end{scope}
+\node[etiqueta, anchor=west] at ([xshift=2pt,yshift=-3pt]persistencia.north west) {CAPA DE PERSISTENCIA};
+
+\draw[flecha] (servicios.south -| bd.north) -- node[nota, left=1pt] {PDO} (bd.north);
+\draw[flecha] (servicios.south -| acervo.north) -- node[nota, right=1pt] {sistema de archivos} (acervo.north);
+
+% ============ frontera de la red interna ============
+\begin{scope}[on background layer]
+  \node[rectangle, draw=black!45, densely dashed, rounded corners=3pt, inner sep=9pt,
+        fit=(presentacion)(aplicacion)(persistencia)] (interna) {};
+\end{scope}
+\node[etiqueta, anchor=south west, align=left]
+  at ([xshift=2pt,yshift=2pt]interna.north west)
+  {RED INTERNA DE CONTENEDORES · \mdseries no alcanzable desde la red institucional};
+
+% ============ nota de la bitacora ============
+\node[nota, below=4mm of persistencia, text width=86mm, align=center]
+  {La cuenta con la que la aplicación se conecta tiene revocados \textsc{update} y \textsc{delete}
+   sobre la tabla \texttt{bitacora}: la inmutabilidad la impone el gestor, no el código (RF-16).};
+
+\end{tikzpicture}
+\end{document}

@@ -29,24 +29,24 @@ que otra persona entienda el sistema y pueda darle mantenimiento.
 obligatorias estén completas.
 \end{guia}
 
-El sistema construido lleva por nombre interno \textsc{sitrad} —Sistema de Trazabilidad Documental— y se desarrolló conforme a la arquitectura propuesta en la Sección~\ref{sec:propuesta}. Esta sección documenta cómo se llevó esa arquitectura a código: con qué tecnologías, cómo se organizó el proyecto, qué se probó y con qué resultado, cómo se despliega y qué problemas técnicos obligaron a corregir el rumbo.
+El sistema construido lleva por nombre interno \textsc{sitrad} —Sistema de Trazabilidad Documental— y constituye la realización de la propuesta formulada en el capítulo precedente. Esta sección documenta cómo se implementó la arquitectura definida en la \autoref{sec:propuesta}: con qué tecnologías, bajo qué organización del código, mediante qué procedimiento de verificación y con qué resultado, bajo qué esquema de despliegue y con qué desviaciones técnicas respecto de lo planeado.
 
 \subsection*{Arquitectura implementada}
 
-La solución es una aplicación web monolítica en tres capas, desplegada sobre el entorno virtualizado del Instituto. La capa de presentación se resuelve del lado del servidor: el navegador recibe HTML ya compuesto y no existe una interfaz de programación pública, de modo que la superficie de ataque se reduce a las rutas de la propia aplicación. La capa de aplicación concentra los controladores, los servicios de dominio y las políticas de autorización. La capa de persistencia separa deliberadamente la base de datos, que guarda metadatos y asientos, del acervo documental, que guarda los archivos en un volumen montado fuera de la raíz pública del servidor.
+La solución es una aplicación web monolítica en tres capas, concebida para desplegarse sobre el entorno virtualizado del Instituto. La capa de presentación se resuelve del lado del servidor: el navegador recibe HTML ya compuesto y no existe una interfaz de programación pública, de modo que la superficie de ataque se reduce a las rutas de la propia aplicación. La capa de aplicación concentra los controladores, los servicios de dominio y las políticas de autorización. La capa de persistencia separa deliberadamente la base de datos, que guarda metadatos y asientos, del acervo documental, que guarda los archivos en un volumen montado fuera de la raíz pública del servidor.
 
 Un proxy inverso Nginx termina el cifrado TLS y es el único componente expuesto a la red institucional; el intérprete de PHP y el gestor de base de datos no publican puertos fuera de la red interna de contenedores. Esta decisión implementa el requerimiento RNF-02 y cierra, por construcción, la posibilidad de alcanzar la base de datos desde una estación de trabajo.
 
-La Figura~\ref{fig:arquitectura_implementada} representa esa arquitectura tal como quedó construida, con los componentes y versiones que efectivamente se desplegaron. Difiere en dos puntos de la arquitectura propuesta en la Sección~\ref{sec:propuesta}, y ambos se explican en esta misma sección: la separación del acervo documental en un volumen propio, distinto de la base de datos, y la revocación de privilegios de escritura sobre la bitácora en el gestor, que en la propuesta era una intención y aquí es una condición del motor.
+La \autoref{fig:arquitectura_implementada} representa esa arquitectura tal como quedó construida, con los componentes y versiones que efectivamente se desplegaron. Difiere en dos puntos de la arquitectura propuesta en la \autoref{sec:propuesta}, y ambos se explican en esta misma sección: la separación del acervo documental en un volumen propio, distinto de la base de datos, y la revocación de privilegios de escritura sobre la bitácora en el gestor, que en la propuesta era una intención y aquí es una condición del motor.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{img/arquitectura.pdf}
+  \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{img/arquitectura_implementada.pdf}
   \caption{Arquitectura implementada. La frontera discontinua delimita la red interna de contenedores: el único puerto publicado hacia la red institucional es el del proxy inverso.}
   \label{fig:arquitectura_implementada}
 \end{figure}
 
-Tres rasgos de la figura merecen señalarse porque son decisiones y no consecuencias de la herramienta. El primero es que la capa de presentación entrega HTML ya compuesto: no hay interfaz de programación pública, de modo que la superficie de ataque se reduce a las rutas que la propia aplicación publica. El segundo es que los controladores no contienen reglas de negocio; cada uno traduce una petición a una llamada de servicio y devuelve una vista, y la regla vive en el servicio correspondiente, que es también donde la prueba unitaria la alcanza sin levantar la aplicación completa. El tercero es que la autorización no es un solo filtro sino dos que se intersectan: la política decide qué puede hacer un perfil y el ámbito decide sobre cuáles expedientes, de manera que dos usuarios con el mismo rol y distinta oficina no ven lo mismo.
+Dos rasgos de la figura merecen señalarse porque son decisiones de diseño y no consecuencias de la herramienta. El primero es que los controladores no contienen reglas de negocio: cada uno traduce una petición en una llamada de servicio y devuelve una vista, de modo que la regla reside en el servicio correspondiente, que es también donde la prueba unitaria la alcanza sin instanciar la aplicación completa. El segundo es que la autorización no opera como un filtro único sino como la intersección de dos: la política determina qué puede hacer un perfil y el ámbito determina sobre cuáles expedientes, de manera que dos usuarios con el mismo rol y distinta adscripción no acceden al mismo conjunto.
 
 \subsection*{Tecnologías y versiones}
 
@@ -71,7 +71,7 @@ Tres rasgos de la figura merecen señalarse porque son decisiones y no consecuen
 
 \subsection*{Organización del código}
 
-El proyecto conserva la estructura convencional de Laravel y añade una capa explícita de servicios de dominio, de modo que la lógica sensible no viva en los controladores. Los controladores reciben la petición, delegan y responden; los servicios concentran las reglas; las políticas deciden el acceso. La Tabla~\ref{tab:componentes} relaciona cada componente propio con el módulo y el requerimiento que atiende.
+El proyecto conserva la estructura convencional de Laravel y añade una capa explícita de servicios de dominio, de modo que la lógica sensible no viva en los controladores. Los controladores reciben la petición, delegan y responden; los servicios concentran las reglas; las políticas deciden el acceso. La \autoref{tab:componentes} relaciona cada componente propio con el módulo y el requerimiento que atiende.
 
 \begin{table}[H]
   \centering
@@ -98,7 +98,7 @@ El proyecto conserva la estructura convencional de Laravel y añade una capa exp
 
 \subsection*{Pruebas realizadas}
 
-El plan de pruebas se organizó en cuatro frentes, alineados con los criterios de aceptación de la propuesta. La Tabla~\ref{tab:pruebas} resume su alcance y resultado.
+El plan de pruebas se organizó en cuatro frentes, alineados con los criterios de aceptación de la propuesta. La \autoref{tab:pruebas} resume su alcance y resultado.
 
 \begin{table}[H]
   \centering
@@ -123,18 +123,26 @@ La unicidad del folio merece una nota, por ser el criterio de aceptación más d
 El comando y sus parámetros son los siguientes, y se ejecutan dentro del contenedor de la aplicación:
 
 \begin{quote}
-\ttfamily\small
-docker compose exec app php artisan sitrad:probar-concurrencia \textbackslash\\
-\hspace*{2em}--procesos=50 --por-proceso=20 --oficina=RPV
+\small
+\begin{verbatim}
+docker compose exec app php artisan sitrad:probar-concurrencia \
+    --procesos=50 --por-proceso=20 --oficina=RPV
+\end{verbatim}
 \end{quote}
 
-\noindent El parámetro \texttt{-{}-procesos} fija cuántos procesos simultáneos se lanzan; \texttt{-{}-por-proceso}, cuántos registros emite cada uno —el producto de ambos es el total de folios que se disputarán el contador—; y \texttt{-{}-oficina}, la clave de la oficina emisora, porque el consecutivo es independiente por oficina y año. Sus valores por omisión son los que aparecen arriba. El comando se niega a ejecutarse fuera de los entornos \texttt{local}, \texttt{testing} y \texttt{staging}, porque consume folios reales y dejaría mil expedientes de prueba en la base de operación.
+\noindent Las tres banderas que admite el comando son las siguientes, y los valores por omisión de cada una son los que aparecen en la orden anterior:
+
+\begin{description}[leftmargin=0pt,font=\ttfamily,itemsep=0.25em,parsep=0pt,topsep=0.3em]
+  \item[-{-}procesos] \normalfont Número de procesos simultáneos que se lanzan.
+  \item[-{-}por-proceso] \normalfont Número de registros que emite cada uno de esos procesos. El producto de ambas banderas es el total de folios que se disputarán el contador.
+  \item[-{-}oficina] \normalfont Clave de la oficina emisora. Es necesaria porque el consecutivo del folio es independiente por oficina y por año.
+\end{description} El comando se niega a ejecutarse fuera de los entornos \texttt{local}, \texttt{testing} y \texttt{staging}, porque consume folios reales y dejaría mil expedientes de prueba en la base de operación.
 
 La salida esperada informa siete cifras y un veredicto. Con los valores por omisión, una ejecución correcta reporta mil registros esperados, mil expedientes creados, mil folios distintos, cero consecutivos faltantes, cero procesos con error, el primer y el último folio de la serie, y cierra con la línea \texttt{SUPERADA: ningún folio repetido y ningún consecutivo saltado}. Cualquier otro desenlace termina en \texttt{FALLIDA}, enumera los consecutivos faltantes y devuelve un código de salida distinto de cero, de modo que la prueba puede encadenarse a un guion sin leer su salida. Las tres condiciones que verifica son las mismas que enuncia el criterio de aceptación 2: que existan exactamente los expedientes esperados, que todos los folios sean distintos y que la secuencia de consecutivos no tenga huecos.
 
 \subsection*{Despliegue}
 
-La Tabla~\ref{tab:entorno} especifica las características mínimas que el entorno debe reunir. Son las que la Sección~\ref{subsec:limitaciones} identifica como dependencia de infraestructura, y se derivan de los parámetros de dimensionamiento: el almacenamiento contempla los 94~GB proyectados del acervo a tres años más la base, el respaldo local y un margen de holgura; la memoria y los núcleos se dimensionaron para las veinte sesiones simultáneas que RNF-01 compromete, con el margen que recomienda la documentación de las tecnologías empleadas. Son valores de diseño, no mediciones: ajustarlos corresponde a la puesta en marcha en el Instituto, cuando el consumo real pueda observarse.
+La \autoref{tab:entorno} especifica las características mínimas que el entorno debe reunir. Son las que la \autoref{subsec:limitaciones} identifica como dependencia de infraestructura, y se derivan de los parámetros de dimensionamiento: el almacenamiento contempla los 94~GB proyectados del acervo a tres años más la base, el respaldo local y un margen de holgura; la memoria y los núcleos se dimensionaron para las veinte sesiones simultáneas que RNF-01 compromete, con el margen que recomienda la documentación de las tecnologías empleadas. Son valores de diseño, no mediciones: ajustarlos corresponde a la puesta en marcha en el Instituto, cuando el consumo real pueda observarse.
 
 \begin{table}[H]
   \centering
@@ -183,9 +191,9 @@ requisito y a un objetivo específico?
 \textbf{Mínimo:} 1 diagrama (figura) con explicación. Herramientas: draw.io, StarUML, PlantUML, Visual Paradigm.
 \end{guia}
 
-La Figura~\ref{fig:casos_uso} presenta el diagrama general de casos de uso. Los seis actores son los seis perfiles definidos en la propuesta, y su correspondencia con los casos de uso reproduce el principio de privilegio mínimo: cada actor alcanza únicamente lo que su función exige. Conviene leer el diagrama junto con la Sección~\ref{sec:propuesta}, porque la asociación entre un actor y un caso de uso no agota el permiso: el ámbito de oficina lo restringe después, y por eso dos capturistas con el mismo rol no ven los mismos expedientes.
+La \autoref{fig:casos_uso} presenta el diagrama general de casos de uso. Los seis actores son los seis perfiles definidos en la propuesta, y su correspondencia con los casos de uso reproduce el principio de privilegio mínimo: cada actor alcanza únicamente lo que su función exige. Conviene leer el diagrama junto con la \autoref{sec:propuesta}, porque la asociación entre un actor y un caso de uso no agota el permiso: el ámbito de oficina lo restringe después, y por eso dos capturistas con el mismo rol no ven los mismos expedientes.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{img/casos_uso.pdf}
   \caption{Diagrama general de casos de uso del sistema. Todos los casos de uso incluyen el inicio de sesión; la visualización en el visor extiende la consulta del expediente.}
@@ -194,7 +202,7 @@ La Figura~\ref{fig:casos_uso} presenta el diagrama general de casos de uso. Los 
 
 Dos relaciones del diagrama merecen explicación. El inicio de sesión se incluye en todos los demás casos de uso, por lo que se indica mediante una nota y no mediante once flechas que harían ilegible la figura. La visualización del documento se modela como extensión de la consulta del expediente, y no como caso de uso independiente, porque solo ocurre cuando el expediente localizado tiene documento asociado y el perfil del usuario lo autoriza; si cualquiera de las dos condiciones falla, la consulta concluye sin extenderse.
 
-La Tabla~\ref{tab:cu_registro} especifica en detalle el caso de uso principal, que es el que concentra la aportación del sistema, y la Tabla~\ref{tab:cu_resumen} resume los diez restantes con su actor, su precondición, su flujo normal y su postcondición.
+La \autoref{tab:cu_registro} especifica en detalle el caso de uso principal, que es el que concentra la aportación del sistema, y la \autoref{tab:cu_resumen} resume los diez restantes con su actor, su precondición, su flujo normal y su postcondición.
 
 \begin{table}[H]
   \centering
@@ -227,7 +235,7 @@ La Tabla~\ref{tab:cu_registro} especifica en detalle el caso de uso principal, q
   \end{tabularx}
 \end{table}
 
-La Tabla~\ref{tab:cu_resumen} especifica los diez casos de uso restantes. Dos condiciones son comunes a todos y no se repiten en cada renglón para no inflar la tabla: todos exigen sesión iniciada, porque CU-01 se incluye en los demás, y todos quedan asentados en la bitácora con usuario, fecha, hora y dirección de origen. Tampoco se repite el ámbito: en cada caso de uso que recupera expedientes, el alcance del perfil se intersecta con la oficina de adscripción antes de que la consulta llegue a la base, de modo que un expediente ajeno no se filtra después sino que no llega a materializarse.
+La \autoref{tab:cu_resumen} especifica los diez casos de uso restantes. Dos condiciones son comunes a todos y no se repiten en cada renglón para no inflar la tabla: todos exigen sesión iniciada, porque CU-01 se incluye en los demás, y todos quedan asentados en la bitácora con usuario, fecha, hora y dirección de origen. Tampoco se repite el ámbito: en cada caso de uso que recupera expedientes, el alcance del perfil se intersecta con la oficina de adscripción antes de que la consulta llegue a la base, de modo que un expediente ajeno no se filtra después sino que no llega a materializarse.
 
 \begin{longtable}{@{}>{\RaggedRight\arraybackslash}p{2.5cm}>{\RaggedRight\arraybackslash}p{2.1cm}>{\RaggedRight\arraybackslash}p{3.0cm}>{\RaggedRight\arraybackslash}p{4.0cm}>{\RaggedRight\arraybackslash}p{3.1cm}@{}}
   \caption{Especificación resumida de los casos de uso CU-01 y CU-03 a CU-11.}
@@ -315,7 +323,7 @@ La Tabla~\ref{tab:cu_resumen} especifica los diez casos de uso restantes. Dos co
   \footnotesize El Instituto modifica la configuración sin intervención del desarrollador. Nada se borra y los expedientes ya registrados conservan la versión de catálogo con la que nacieron (RF-17, RF-18) \\
 \end{longtable}
 
-Tres observaciones se desprenden de la tabla. La primera es que ningún caso de uso termina sin dejar asiento, incluidos los que no modifican expediente alguno, como la consulta de la bitácora o la emisión de un reporte: el requerimiento RF-15 pide trazabilidad de los accesos y no solo de las operaciones. La segunda es que los dos casos de uso que cierran un expediente —CU-05 y CU-08— exigen que el actor pertenezca a la oficina competente, de modo que la secuencia de custodia no pueda alterarse desde otra oficina aunque el perfil tenga el mismo rol. La tercera es que CU-11 es el único que modifica el catálogo, y lo hace versionando en lugar de sobrescribir, por la razón que la Sección~\ref{sec:diagramas_bd} desarrolla: un expediente debe poder explicarse con las reglas vigentes cuando se registró y no con las de hoy.
+Tres observaciones se desprenden de la tabla. La primera es que ningún caso de uso termina sin dejar asiento, incluidos los que no modifican expediente alguno, como la consulta de la bitácora o la emisión de un reporte: el requerimiento RF-15 pide trazabilidad de los accesos y no solo de las operaciones. La segunda es que los dos casos de uso que cierran un expediente —CU-05 y CU-08— exigen que el actor pertenezca a la oficina competente, de modo que la secuencia de custodia no pueda alterarse desde otra oficina aunque el perfil tenga el mismo rol. La tercera es que CU-11 es el único que modifica el catálogo, y lo hace versionando en lugar de sobrescribir, por la razón que la \autoref{sec:diagramas_bd} desarrolla: un expediente debe poder explicarse con las reglas vigentes cuando se registró y no con las de hoy.
 
 
 \subsection{Diagramas de base de datos} \label{sec:diagramas_bd} % audit:req=diagrama_bd
@@ -330,9 +338,9 @@ normalizado? ¿cómo se protege la información (respaldos, permisos, datos pers
 \textbf{Mínimo:} 1 diagrama (figura) con explicación.
 \end{guia}
 
-La Figura~\ref{fig:modelo_datos} presenta el modelo relacional implementado. Se organiza en tres bloques. Los \emph{catálogos} guardan lo que el área técnica administra sin tocar el código: oficinas, roles, usuarios, tipos documentales y los campos de metadato que cada tipo exige. El \emph{núcleo documental} guarda el expediente, sus valores de metadato, sus versiones de documento y el contador del que nace el folio. La \emph{trazabilidad} guarda los movimientos y la bitácora.
+La \autoref{fig:modelo_datos} presenta el modelo relacional implementado. Se organiza en tres bloques. Los \emph{catálogos} guardan lo que el área técnica administra sin tocar el código: oficinas, roles, usuarios, tipos documentales y los campos de metadato que cada tipo exige. El \emph{núcleo documental} guarda el expediente, sus valores de metadato, sus versiones de documento y el contador del que nace el folio. La \emph{trazabilidad} guarda los movimientos y la bitácora.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{img/modelo_datos.pdf}
   \caption{Modelo relacional del sistema. Las llaves primarias aparecen subrayadas y las foráneas en cursiva con la tabla referida.}
@@ -343,7 +351,7 @@ El gestor es MariaDB con motor InnoDB. La elección respondió a tres condicione
 
 Tres decisiones del modelo merecen justificarse. La primera es que \texttt{contadores\_folio} tenga llave primaria compuesta por oficina y año: así el consecutivo es independiente por oficina y reinicia solo, sin un proceso de cierre anual. La segunda es que \texttt{documentos} guarde versiones en lugar de sobrescribir: la sustitución inserta una fila nueva con su motivo y conserva la anterior, lo que atiende el punto de pérdida de trazabilidad por sustitución sin versionado. La tercera es que el archivo no se guarde en la base, sino su referencia y su huella; la base conserva solo la referencia y la huella, y no el contenido del archivo.
 
-La Tabla~\ref{tab:diccionario} presenta el diccionario de datos completo de las once tablas del esquema, agrupadas en los tres bloques del modelo. Para no repetirlo en cada renglón, conviene anotar aquí tres convenciones del esquema. Todas las llaves primarias simples son enteros grandes autoincrementales. Todas las tablas salvo \texttt{contadores\_folio} y \texttt{bitacora} llevan además las columnas \texttt{created\_at} y \texttt{updated\_at}, que registran cuándo se creó y se modificó el renglón y que se omiten de la tabla por ser de administración y no de negocio; \texttt{bitacora} no las lleva porque un asiento no se modifica nunca, y \texttt{contadores\_folio} tampoco, porque su única columna de datos es el consecutivo. Y las llaves foráneas que se declaran «en cascada» borran el renglón dependiente al borrarse el expediente: solo las tienen \texttt{valores\_metadato}, \texttt{documentos} y \texttt{movimientos}, mientras que la referencia desde \texttt{bitacora} se anula en lugar de borrarse, de modo que depurar un expediente nunca borre su rastro.
+La \autoref{tab:diccionario} presenta el diccionario de datos completo de las once tablas del esquema, agrupadas en los tres bloques del modelo. Para no repetirlo en cada renglón, conviene anotar aquí tres convenciones del esquema. Todas las llaves primarias simples son enteros grandes autoincrementales. Todas las tablas salvo \texttt{contadores\_folio} y \texttt{bitacora} llevan además las columnas \texttt{created\_at} y \texttt{updated\_at}, que registran cuándo se creó y se modificó el renglón y que se omiten de la tabla por ser de administración y no de negocio; \texttt{bitacora} no las lleva porque un asiento no se modifica nunca, y \texttt{contadores\_folio} tampoco, porque su única columna de datos es el consecutivo. Y las llaves foráneas que se declaran «en cascada» borran el renglón dependiente al borrarse el expediente: solo las tienen \texttt{valores\_metadato}, \texttt{documentos} y \texttt{movimientos}, mientras que la referencia desde \texttt{bitacora} se anula en lugar de borrarse, de modo que depurar un expediente nunca borre su rastro.
 
 {\footnotesize
 \begin{longtable}{@{}>{\RaggedRight\arraybackslash}p{3.2cm}>{\RaggedRight\arraybackslash}p{2.7cm}>{\RaggedRight\arraybackslash}p{3.3cm}>{\RaggedRight\arraybackslash}p{5.5cm}@{}}
@@ -494,9 +502,9 @@ algún caso de uso?
 \textbf{Mínimo:} 1 diagrama (figura) con explicación.
 \end{guia}
 
-La Figura~\ref{fig:actividades} presenta el flujo del proceso documental completo, desde la captura hasta el cierre del expediente, repartido en tres carriles: el capturista, el sistema y el responsable de la oficina destino. El diagrama corresponde a los casos de uso CU-02 a CU-05 y hace visible la división de responsabilidades que la propuesta enuncia: las personas deciden y capturan, el sistema valida, numera, guarda y deja constancia.
+La \autoref{fig:actividades} presenta el flujo del proceso documental completo, desde la captura hasta el cierre del expediente, repartido en tres carriles: el capturista, el sistema y el responsable de la oficina destino. El diagrama corresponde a los casos de uso CU-02 a CU-05 y hace visible la división de responsabilidades que la propuesta enuncia: las personas deciden y capturan, el sistema valida, numera, guarda y deja constancia.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{img/actividades.pdf}
   \caption{Diagrama de actividades del proceso documental, con carriles por participante. El carril del sistema concentra las validaciones y los asientos en la bitácora.}
@@ -522,9 +530,9 @@ responde? ¿dónde se validan los datos?
 \textbf{Mínimo:} 1 diagrama (figura) con explicación.
 \end{guia}
 
-La Figura~\ref{fig:secuencia} detalla la interacción entre componentes para el caso de uso CU-02, que es el crítico del sistema porque en él se asigna el folio. Participan seis objetos: el capturista, el controlador de solicitudes, los tres servicios de dominio y la base de datos.
+La \autoref{fig:secuencia} detalla la interacción entre componentes para el caso de uso CU-02, que es el crítico del sistema porque en él se asigna el folio. Participan seis objetos: el capturista, el controlador de solicitudes, los tres servicios de dominio y la base de datos.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{img/secuencia.pdf}
   \caption{Diagrama de secuencia del registro de una solicitud con asignación de folio. Los mensajes 4 a 7 transcurren dentro de una sola transacción.}
@@ -537,7 +545,7 @@ La validación ocurre en tres lugares distintos y conviene no confundirlos. La v
 
 Los mensajes 4 a 7 constituyen el núcleo de la garantía de unicidad. El servicio de folio abre la transacción y bloquea en exclusiva la fila del contador que corresponde a la oficina y al año; cualquier otra petición que intente obtener folio para esa misma combinación espera a que la transacción concluya. Dentro de ese bloqueo se lee el consecutivo vigente, se incrementa y se inserta el expediente. Si cualquiera de los tres pasos falla, la transacción se revierte completa y el contador queda como estaba, de modo que un error no consume folio ni deja huecos.
 
-El Algoritmo~\ref{alg:folio} expresa ese núcleo en pseudocódigo. Dos detalles merecen atención. El primero es la línea 3: si la oficina no tiene aún contador para el año en curso, la fila se crea y se bloquea dentro de la misma transacción, de modo que el primer registro del año no constituya una ventana sin protección. El segundo es que la restricción de unicidad sobre la terna oficina, año y consecutivo actúa como segunda barrera: si por un error de programación dos transacciones llegaran a componer el mismo folio, el motor rechazaría la segunda inserción y la transacción se revertiría.
+El \autoref{alg:folio} expresa ese núcleo en pseudocódigo. Dos detalles merecen atención. El primero es la línea 3: si la oficina no tiene aún contador para el año en curso, la fila se crea y se bloquea dentro de la misma transacción, de modo que el primer registro del año no constituya una ventana sin protección. El segundo es que la restricción de unicidad sobre la terna oficina, año y consecutivo actúa como segunda barrera: si por un error de programación dos transacciones llegaran a componer el mismo folio, el motor rechazaría la segunda inserción y la transacción se revertiría.
 
 \begin{algorithm}[H]
 \caption{Asignación del folio institucional}
@@ -581,13 +589,13 @@ atiende? ¿qué datos muestra o captura y cómo se valida?
 \textbf{Mínimo:} 150 palabras de explicación y al menos una figura.
 \end{guia}
 
-Esta subsección presenta las diez pantallas principales del sistema en operación. Las capturas se tomaron del entorno de pruebas el 20 de noviembre de 2026, con datos ficticios: los nombres de personas, las claves catastrales y los folios reales que aparecen no corresponden a ningún expediente del Instituto, conforme a la obligación de no exhibir datos personales de los titulares. Las fechas de vencimiento y los semáforos que se ven en las figuras son los que el sistema calcula para esa fecha de referencia con los plazos del catálogo, no valores ilustrativos. Se capturaron a mil píxeles de ancho de ventana —por encima del mínimo comprometido en RNF-06 y por debajo del escritorio habitual— para que el texto de la interfaz siga siendo legible al reducir la imagen al ancho de esta página. La interfaz emplea la paleta institucional del Gobierno del Estado de Tamaulipas y se organiza siempre igual: barra superior con la identificación del usuario, su rol y su oficina de adscripción; menú lateral con las opciones que su perfil habilita, apareciendo atenuadas las que no; y área de trabajo. Que el menú muestre las opciones no disponibles en lugar de ocultarlas es deliberado: el usuario comprende el alcance de su perfil y sabe a qué puede solicitar acceso.
+Esta subsección presenta las diez pantallas principales del sistema. Las capturas se tomaron del entorno de pruebas, con datos ficticios: los nombres de personas, las claves catastrales y los folios reales que aparecen no corresponden a ningún expediente del Instituto, conforme a la obligación de no exhibir datos personales de los titulares. Las fechas de vencimiento y los semáforos que se ven en las figuras son los que el sistema calcula para esa fecha de referencia con los plazos del catálogo, no valores ilustrativos. Se capturaron a mil píxeles de ancho de ventana —por encima del mínimo comprometido en RNF-06 y por debajo del escritorio habitual— para que el texto de la interfaz siga siendo legible al reducir la imagen al ancho de esta página. La interfaz emplea la paleta institucional del Gobierno del Estado de Tamaulipas y se organiza siempre igual: barra superior con la identificación del usuario, su rol y su oficina de adscripción; menú lateral con las opciones que su perfil habilita, apareciendo atenuadas las que no; y área de trabajo. Que el menú muestre las opciones no disponibles en lugar de ocultarlas es deliberado: el usuario comprende el alcance de su perfil y sabe a qué puede solicitar acceso.
 
 \subsubsection*{Inicio de sesión}
 
-La Figura~\ref{fig:pant_login} muestra el acceso al sistema. Captura credencial institucional y contraseña, y advierte, antes de cualquier intento, que la cuenta se bloquea a los cinco fallos consecutivos conforme a RF-01; el mensaje de error nunca revela si fue el usuario o la contraseña lo que no correspondía, para no confirmar la existencia de una cuenta. La contraseña viaja cifrada por TLS y se contrasta contra una derivación con sal, nunca contra un valor almacenado en claro. El aviso inferior cumple una función que no es decorativa: informa al usuario, antes de entrar, que sus acciones quedarán asentadas en la bitácora y que la sesión se cierra sola a los veinte minutos de inactividad, conforme a RF-03, porque los equipos de ventanilla son compartidos. Es a la vez un requisito de transparencia y un disuasor eficaz.
+La \autoref{fig:pant_login} muestra el acceso al sistema. Captura credencial institucional y contraseña, y advierte, antes de cualquier intento, que la cuenta se bloquea a los cinco fallos consecutivos conforme a RF-01; el mensaje de error nunca revela si fue el usuario o la contraseña lo que no correspondía, para no confirmar la existencia de una cuenta. La contraseña viaja cifrada por TLS y se contrasta contra una derivación con sal, nunca contra un valor almacenado en claro. El aviso inferior cumple una función que no es decorativa: informa al usuario, antes de entrar, que sus acciones quedarán asentadas en la bitácora y que la sesión se cierra sola a los veinte minutos de inactividad, conforme a RF-03, porque los equipos de ventanilla son compartidos. Es a la vez un requisito de transparencia y un disuasor eficaz.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-acceso.png}
   \caption{Pantalla de inicio de sesión. Atiende el caso de uso CU-01 y el requerimiento RF-01.}
@@ -596,9 +604,9 @@ La Figura~\ref{fig:pant_login} muestra el acceso al sistema. Captura credencial 
 
 \subsubsection*{Bandeja de expedientes}
 
-La Figura~\ref{fig:pant_bandeja} es la pantalla de trabajo cotidiano. Lista los expedientes del ámbito del usuario —y solo esos: el alcance de oficina se aplica en la consulta, no en la presentación, de modo que un expediente de otra oficina no llega siquiera al navegador— con filtros por folio, tipo documental, estado y rango de fechas. Cada renglón muestra el estado mediante una etiqueta y el plazo mediante un semáforo de tres niveles acompañado de los días hábiles que restan: verde cuando queda margen, ámbar cuando se ha consumido el ochenta por ciento del plazo y rojo cuando venció, conforme a RF-13. Los expedientes ya cerrados —resguardados o cancelados— no muestran semáforo, porque dejarlos en rojo inflaría el indicador de vencidos del tablero con trabajo ya concluido. La leyenda al pie recuerda el criterio de ámbito, para que nadie interprete el conteo como el total institucional.
+La \autoref{fig:pant_bandeja} es la pantalla de trabajo cotidiano. Lista los expedientes del ámbito del usuario —y solo esos: el alcance de oficina se aplica en la consulta, no en la presentación, de modo que un expediente de otra oficina no llega siquiera al navegador— con filtros por folio, tipo documental, estado y rango de fechas. Cada renglón muestra el estado mediante una etiqueta y el plazo mediante un semáforo de tres niveles acompañado de los días hábiles que restan: verde cuando queda margen, ámbar cuando se ha consumido el ochenta por ciento del plazo y rojo cuando venció, conforme a RF-13. Los expedientes ya cerrados —resguardados o cancelados— no muestran semáforo, porque dejarlos en rojo inflaría el indicador de vencidos del tablero con trabajo ya concluido. La leyenda al pie recuerda el criterio de ámbito, para que nadie interprete el conteo como el total institucional.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-bandeja.png}
   \caption{Bandeja de expedientes del capturista, con filtros y semáforo de plazos. Atiende CU-06 y los requerimientos RF-02, RF-09 y RF-13.}
@@ -607,9 +615,9 @@ La Figura~\ref{fig:pant_bandeja} es la pantalla de trabajo cotidiano. Lista los 
 
 \subsubsection*{Registro de solicitud}
 
-La Figura~\ref{fig:pant_registro} muestra el formulario de alta. Los campos de metadato no son fijos: se generan a partir del catálogo de tipos documentales, de modo que elegir «solicitud de traslado de dominio» despliega clave catastral, folio real, enajenante, adquirente y valor de la operación, mientras que otro tipo desplegaría otros campos. El panel derecho desglosa la plantilla del folio componente por componente y explica, en el propio punto de uso, por qué el consecutivo no puede repetirse; también muestra el plazo aplicable y su fecha de vencimiento, calculada en días hábiles. El recuadro de carga indica los formatos y tamaños admitidos y advierte que el archivo se verifica contra su firma binaria, no contra su extensión.
+La \autoref{fig:pant_registro} muestra el formulario de alta. Los campos de metadato no son fijos: se generan a partir del catálogo de tipos documentales, de modo que elegir «solicitud de traslado de dominio» despliega clave catastral, folio real, enajenante, adquirente y valor de la operación, mientras que otro tipo desplegaría otros campos. El panel derecho desglosa la plantilla del folio componente por componente y explica, en el propio punto de uso, por qué el consecutivo no puede repetirse; también muestra el plazo aplicable y su fecha de vencimiento, calculada en días hábiles. El recuadro de carga indica los formatos y tamaños admitidos y advierte que el archivo se verifica contra su firma binaria, no contra su extensión.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-registro.png}
   \caption{Formulario de registro de solicitud, con los metadatos que el catálogo exige para el tipo documental elegido. Atiende CU-02 y los requerimientos RF-04, RF-05 y RF-06.}
@@ -618,9 +626,9 @@ La Figura~\ref{fig:pant_registro} muestra el formulario de alta. Los campos de m
 
 \subsubsection*{Acuse de registro}
 
-La Figura~\ref{fig:pant_acuse} presenta el acuse. Muestra el folio ya asignado, los metadatos capturados, el estado resultante y la huella SHA-256 del archivo, que es el dato con el que cualquiera puede verificar después que el documento no fue alterado. El panel derecho reproduce los tres asientos que la operación generó en la bitácora, con su hora exacta. Esa reproducción es importante para el argumento del sistema: el acuse no es un documento aparte que pudiera discrepar del registro, sino una vista de lo ya asentado.
+La \autoref{fig:pant_acuse} presenta el acuse. Muestra el folio ya asignado, los metadatos capturados, el estado resultante y la huella SHA-256 del archivo, que es el dato con el que cualquiera puede verificar después que el documento no fue alterado. El panel derecho reproduce los tres asientos que la operación generó en la bitácora, con su hora exacta. Esa reproducción es importante para el argumento del sistema: el acuse no es un documento aparte que pudiera discrepar del registro, sino una vista de lo ya asentado.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-acuse.png}
   \caption{Acuse emitido tras el registro, con el folio asignado y la huella del documento. Atiende CU-02 y los requerimientos RF-04, RF-06 y RF-15.}
@@ -629,9 +637,9 @@ La Figura~\ref{fig:pant_acuse} presenta el acuse. Muestra el folio ya asignado, 
 
 \subsubsection*{Expediente y visor de documento}
 
-La Figura~\ref{fig:pant_visor} muestra la consulta de un expediente. A la izquierda, los metadatos y el historial de movimientos, que cubre toda la vida del expediente y no solo su circulación: el alta con la asignación de folio, la carga del documento, su sustitución a la versión 2, el turnado y el acuse de la oficina receptora, cada uno con su hora y con el servidor público que lo ejecutó. A la derecha, el visor integrado. La captura corresponde a la sesión de un perfil de consultante adscrito a la oficina catastral, y el expediente se encuentra ya en la oficina registral por haber sido turnado: la oficina de origen conserva la visibilidad sobre lo que turnó, pues de otro modo perdería el rastro de sus propios asuntos en cuanto salieran de su escritorio. La barra del visor indica que la descarga no está autorizada para ese perfil: el documento se ve, pero el archivo no sale del sistema. El archivo se entrega por una ruta de la aplicación que verifica rol y oficina en cada petición, de modo que la dirección no es adivinable ni puede compartirse.
+La \autoref{fig:pant_visor} muestra la consulta de un expediente. A la izquierda, los metadatos y el historial de movimientos, que cubre toda la vida del expediente y no solo su circulación: el alta con la asignación de folio, la carga del documento, su sustitución a la versión 2, el turnado y el acuse de la oficina receptora, cada uno con su hora y con el servidor público que lo ejecutó. A la derecha, el visor integrado. La captura corresponde a la sesión de un perfil de consultante adscrito a la oficina catastral, y el expediente se encuentra ya en la oficina registral por haber sido turnado: la oficina de origen conserva la visibilidad sobre lo que turnó, pues de otro modo perdería el rastro de sus propios asuntos en cuanto salieran de su escritorio. La barra del visor indica que la descarga no está autorizada para ese perfil: el documento se ve, pero el archivo no sale del sistema. El archivo se entrega por una ruta de la aplicación que verifica rol y oficina en cada petición, de modo que la dirección no es adivinable ni puede compartirse.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-visor.png}
   \caption{Consulta de expediente con el visor integrado, en la sesión de un consultante de la oficina catastral sobre un expediente que esa oficina ya turnó a la registral. Atiende CU-06 y CU-07 y los requerimientos RF-10 y RF-11.}
@@ -640,20 +648,20 @@ La Figura~\ref{fig:pant_visor} muestra la consulta de un expediente. A la izquie
 
 \subsubsection*{Control estadístico}
 
-La Figura~\ref{fig:pant_estadistico} presenta el control estadístico. Los cuatro indicadores superiores y las dos distribuciones se calculan a partir de los asientos de bitácora, sin contadores paralelos: la cifra y su evidencia son el mismo dato, que es lo que permite afirmar que lo reportado es comprobable. Los filtros cubren las cuatro dimensiones comprometidas en RF-12 —periodo, oficina, tipo documental y usuario—, y el tablero ofrece dos salidas: una hoja de cálculo y una versión imprimible que el navegador convierte a PDF. No se compone el PDF en el servidor de forma deliberada: una biblioteca de composición habría agregado una dependencia pesada que el área técnica del Instituto tendría que mantener y actualizar por seguridad, para producir un archivo que el navegador ya compone con fidelidad desde una hoja de estilo de impresión. Ambas salidas declaran siempre el periodo, los filtros aplicados, quién las generó y cuándo, para que un reporte impreso no pueda interpretarse fuera de contexto, y ambas dejan su propio asiento en la bitácora. La leyenda al pie enuncia la propiedad que verifica el cuarto criterio de aceptación.
+La \autoref{fig:pant_estadistico} presenta el control estadístico. Los cuatro indicadores superiores y las dos distribuciones se calculan a partir de los asientos de bitácora, sin contadores paralelos: la cifra y su evidencia son el mismo dato, que es lo que permite afirmar que lo reportado es comprobable. Los filtros cubren las cuatro dimensiones comprometidas en RF-12 —periodo, oficina, tipo documental y usuario—, y el tablero ofrece dos salidas: una hoja de cálculo y una versión imprimible que el navegador convierte a PDF. No se compone el PDF en el servidor de forma deliberada: una biblioteca de composición habría agregado una dependencia pesada que el área técnica del Instituto tendría que mantener y actualizar por seguridad, para producir un archivo que el navegador ya compone con fidelidad desde una hoja de estilo de impresión. Ambas salidas declaran siempre el periodo, los filtros aplicados, quién las generó y cuándo, para que un reporte impreso no pueda interpretarse fuera de contexto, y ambas dejan su propio asiento en la bitácora. La leyenda al pie enuncia la propiedad que verifica el cuarto criterio de aceptación.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-tablero.png}
   \caption{Tablero de control estadístico en la sesión de un perfil directivo. Atiende CU-10 y los requerimientos RF-12 y RF-14.}
   \label{fig:pant_estadistico}
 \end{figure}
 
-La Figura~\ref{fig:pant_cortes} presenta los dos cortes restantes del mismo tablero. El primero descompone el ciclo en sus cuatro etapas, y es el que vuelve actuable el indicador: un promedio global dice cuánto se tarda, pero no dónde se espera, y de poco sirve acortar el plazo de captura si la demora está en la resolución. Las cuatro etapas son las que los movimientos asentados permiten medir, por la razón que se expone más adelante. La columna de expedientes medidos cumple una función de honestidad estadística: advierte cuántos casos sostienen cada promedio, de modo que una media calculada sobre unos pocos expedientes no se lea como una medición del universo; por la misma razón una etapa sin casos se declara como tal en lugar de promediar cero, que se leería como «se turna el mismo día».
+La \autoref{fig:pant_cortes} presenta los dos cortes restantes del mismo tablero. El primero descompone el ciclo en sus cuatro etapas, y es el que vuelve actuable el indicador: un promedio global dice cuánto se tarda, pero no dónde se espera, y de poco sirve acortar el plazo de captura si la demora está en la resolución. Las cuatro etapas son las que los movimientos asentados permiten medir, por la razón que se expone más adelante. La columna de expedientes medidos cumple una función de honestidad estadística: advierte cuántos casos sostienen cada promedio, de modo que una media calculada sobre unos pocos expedientes no se lea como una medición del universo; por la misma razón una etapa sin casos se declara como tal en lugar de promediar cero, que se leería como «se turna el mismo día».
 
 El segundo corte reparte los registros entre los usuarios que los capturaron. Su propósito no es medir a las personas sino detectar la carga desbalanceada entre ventanillas: si una concentra la mitad de los registros de su oficina, el cuello de botella está ahí y no en el plazo del catálogo. Por eso la tabla se limita a los diez primeros y agrupa el resto del padrón en un solo renglón: una lista con todos los nombres invitaría a leerse como una evaluación individual, que no es para lo que se construyó.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-cortes.png}
   \caption{Cortes del control estadístico: tiempo medio por etapa del ciclo y distribución de registros por usuario. Atiende CU-10 y el requerimiento RF-12.}
@@ -662,9 +670,9 @@ El segundo corte reparte los registros entre los usuarios que los capturaron. Su
 
 \subsubsection*{Bitácora institucional}
 
-La Figura~\ref{fig:pant_bitacora} muestra la bitácora, accesible al perfil auditor con alcance institucional y solo de lectura. Cada asiento consigna fecha y hora, usuario, acción, folio y dirección de red de origen. La hora se almacena con precisión de milésima —aunque la pantalla la presente al segundo— porque con precisión de segundo dos asientos simultáneos quedan sin orden y la secuencia de una operación concurrente no podría reconstruirse. El folio se copia en el asiento en lugar de leerse por la llave, de modo que siga siendo legible aunque el expediente se depurara en el futuro: un asiento que depende de otra fila para entenderse no es evidencia. Se asientan tanto las operaciones sobre expedientes como los accesos que no tocan ninguno, como el inicio de sesión o la exportación de un reporte. La nota al pie no describe una intención sino una condición del motor: los privilegios de actualización y borrado están revocados sobre esta tabla para la cuenta con la que la aplicación se conecta, de modo que ningún perfil, incluido el administrador, puede modificar o eliminar un asiento. Es la diferencia entre una bitácora que se promete inalterable y una que lo es.
+La \autoref{fig:pant_bitacora} muestra la bitácora, accesible al perfil auditor con alcance institucional y solo de lectura. Cada asiento consigna fecha y hora, usuario, acción, folio y dirección de red de origen. La hora se almacena con precisión de milésima —aunque la pantalla la presente al segundo— porque con precisión de segundo dos asientos simultáneos quedan sin orden y la secuencia de una operación concurrente no podría reconstruirse. El folio se copia en el asiento en lugar de leerse por la llave, de modo que siga siendo legible aunque el expediente se depurara en el futuro: un asiento que depende de otra fila para entenderse no es evidencia. Se asientan tanto las operaciones sobre expedientes como los accesos que no tocan ninguno, como el inicio de sesión o la exportación de un reporte. La nota al pie no describe una intención sino una condición del motor: los privilegios de actualización y borrado están revocados sobre esta tabla para la cuenta con la que la aplicación se conecta, de modo que ningún perfil, incluido el administrador, puede modificar o eliminar un asiento. Es la diferencia entre una bitácora que se promete inalterable y una que lo es.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-bitacora.png}
   \caption{Consulta de la bitácora en la sesión de un perfil auditor. Atiende CU-09 y los requerimientos RF-15 y RF-16.}
@@ -675,18 +683,18 @@ La Figura~\ref{fig:pant_bitacora} muestra la bitácora, accesible al perfil audi
 
 Las dos últimas pantallas corresponden al módulo de administración, que atiende una exigencia explícita del proyecto: que el Instituto pueda administrar usuarios, oficinas, tipos documentales y plazos sin intervención del desarrollador. La razón es práctica antes que técnica. Mientras esas altas se hicieran por sentencias contra la base de datos, el sistema quedaba atado a quien lo construyó, y la primera reforma del reglamento habría obligado a buscar al residente que ya egresó. De poco sirve una solución cuya configuración siga dependiendo de quien la escribió.
 
-La Figura~\ref{fig:pant_usuarios} muestra la administración del padrón. Cada cuenta se compone de un perfil, que decide qué puede hacer, y una oficina de adscripción, que decide sobre qué; un perfil de ámbito de oficina sin oficina se rechaza, porque el alcance global no tendría contra qué filtrar y la persona entraría a un sistema en blanco. La columna de estado distingue tres situaciones que conviene no confundir: activa, bloqueada por intentos fallidos —que se libera sin tocar la contraseña— y dada de baja. La baja es lógica y nunca un borrado, conforme a RF-18: los asientos históricos deben seguir atribuyendo a esa persona lo que hizo mientras estuvo activa, y un borrado los dejaría apuntando a una fila inexistente. El administrador no puede consultar la contraseña de nadie, solo establecerla de nuevo, ni darse de baja a sí mismo. La figura muestra el listado y sus filtros; el formulario de alta y edición ocupa la parte inferior de la misma pantalla y su estructura es la del formulario de la figura siguiente.
+La \autoref{fig:pant_usuarios} muestra la administración del padrón. Cada cuenta se compone de un perfil, que decide qué puede hacer, y una oficina de adscripción, que decide sobre qué; un perfil de ámbito de oficina sin oficina se rechaza, porque el alcance global no tendría contra qué filtrar y la persona entraría a un sistema en blanco. La columna de estado distingue tres situaciones que conviene no confundir: activa, bloqueada por intentos fallidos —que se libera sin tocar la contraseña— y dada de baja. La baja es lógica y nunca un borrado, conforme a RF-18: los asientos históricos deben seguir atribuyendo a esa persona lo que hizo mientras estuvo activa, y un borrado los dejaría apuntando a una fila inexistente. El administrador no puede consultar la contraseña de nadie, solo establecerla de nuevo, ni darse de baja a sí mismo. La figura muestra el listado y sus filtros; el formulario de alta y edición ocupa la parte inferior de la misma pantalla y su estructura es la del formulario de la figura siguiente.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-usuarios.png}
   \caption{Administración del padrón de usuarios en la sesión del perfil administrador. Atiende CU-11 y los requerimientos RF-17 y RF-18.}
   \label{fig:pant_usuarios}
 \end{figure}
 
-La Figura~\ref{fig:pant_catalogo} muestra la edición del catálogo de tipos documentales, que es donde el requerimiento se verifica con más claridad. Agregar un metadato obligatorio o cambiar el plazo de atención es aquí una operación de configuración: el formulario de registro, las reglas de validación, los mensajes de error y el cómputo de la fecha de vencimiento se derivan de este catálogo y aparecen solos, sin tocar una línea de código. Dos salvaguardas acompañan a esa libertad. La primera es que la clave del tipo no se modifica una vez creada, por la misma razón que no se modifica la clave de una oficina: identifica al tipo en los expedientes ya registrados. La segunda es que cambiar el plazo o el conjunto de metadatos sube la versión del catálogo, mientras una corrección de redacción del nombre no la sube; los expedientes ya registrados conservan la versión con la que nacieron y su fecha de vencimiento no se recalcula. Sin esa segunda salvaguarda, una actualización de catálogo haría aparecer como vencidos expedientes que se atendieron en tiempo, y el histórico del tablero cambiaría de forma retroactiva.
+La \autoref{fig:pant_catalogo} muestra la edición del catálogo de tipos documentales, que es donde el requerimiento se verifica con más claridad. Agregar un metadato obligatorio o cambiar el plazo de atención es aquí una operación de configuración: el formulario de registro, las reglas de validación, los mensajes de error y el cómputo de la fecha de vencimiento se derivan de este catálogo y aparecen solos, sin tocar una línea de código. Dos salvaguardas acompañan a esa libertad. La primera es que la clave del tipo no se modifica una vez creada, por la misma razón que no se modifica la clave de una oficina: identifica al tipo en los expedientes ya registrados. La segunda es que cambiar el plazo o el conjunto de metadatos sube la versión del catálogo, mientras una corrección de redacción del nombre no la sube; los expedientes ya registrados conservan la versión con la que nacieron y su fecha de vencimiento no se recalcula. Sin esa segunda salvaguarda, una actualización de catálogo haría aparecer como vencidos expedientes que se atendieron en tiempo, y el histórico del tablero cambiaría de forma retroactiva.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{img/pantalla-catalogo.png}
   \caption{Edición de un tipo documental, con su plazo y sus metadatos obligatorios, en la sesión del perfil administrador. Atiende CU-11 y el requerimiento RF-17.}
@@ -697,12 +705,21 @@ La Figura~\ref{fig:pant_catalogo} muestra la edición del catálogo de tipos doc
 
 Las pantallas muestran el sistema funcionando; esta parte expone cómo se comprobó que hace lo que debe. Conviene declarar de entrada el alcance de esa comprobación, porque condiciona la lectura de todo lo que sigue: el sistema se verificó sobre el entorno de desarrollo con datos de prueba, y no en operación con expedientes del Instituto. Su despliegue en la infraestructura institucional excede el periodo de estadía y se enuncia como trabajo futuro en las conclusiones. En consecuencia, aquí no se reportan tiempos de ciclo observados en ventanilla, volúmenes atendidos ni tasas de cumplimiento: reportarlos exigiría una operación que todavía no ha ocurrido, y una cifra sin hecho detrás no es un resultado sino un adorno.
 
-Lo que sí se reporta es reproducible. La verificación descansa en una batería de 127 casos automatizados —72 unitarios y 55 de integración, con 415 aserciones— que se ejecuta con una sola orden contra el mismo gestor del despliegue, MariaDB, y no contra un motor en memoria. Su resultado no depende de quién la ejecute: cualquier lector con el repositorio y Docker puede repetirla y obtener el mismo veredicto. Esa propiedad es deliberada y es el criterio que ordena toda esta sección. Una afirmación sobre el comportamiento de un sistema vale lo que valga la posibilidad de comprobarla, de modo que se prefirió un conjunto de resultados más corto y verificable a uno más vistoso que sólo el autor pudiera atestiguar.
+Lo que sí se reporta es reproducible. La verificación descansa en una batería de 127 casos automatizados —72 unitarios y 55 de integración, con 415 aserciones— que se ejecuta con una sola orden contra el mismo gestor del despliegue, MariaDB, y no contra un motor en memoria. Su resultado no depende de quién la ejecute: cualquier lector con el código y Docker puede repetirla con la orden siguiente y obtener el mismo veredicto.
 
-Conviene advertir también qué no se mide y por qué. No se presenta una comparación cuantitativa contra el proceso anterior, pese a ser la cifra que más interesaría, porque el proceso en papel no generaba los registros que permitirían calcularla: no constaba la hora en que un expediente salía de una oficina, ni quién lo consultaba, ni cuánto esperaba antes de ser turnado. Esa imposibilidad es la limitación declarada en la Sección~\ref{subsec:limitaciones}, y es a la vez el hallazgo que motivó el proyecto. El valor del sistema no está en haber reducido una cifra conocida, sino en haber hecho medible lo que antes no lo era.
+\begin{quote}
+\small
+\begin{verbatim}
+docker compose exec app composer prueba
+\end{verbatim}
+\end{quote}
+
+\noindent Las dos mitades pueden ejecutarse por separado con \texttt{composer prueba-unitarias} y \texttt{composer prueba-integracion}. La batería corre contra una base de datos propia, \texttt{sitrad\_pruebas}, que el arranque del comando exige y cuyo nombre se comprueba antes de tocar el esquema: si apuntara a la base de operación, la ejecución se interrumpe en lugar de recrearla. El manual técnico documenta la creación de esa base, que se hace una sola vez. Esa propiedad es deliberada y es el criterio que ordena toda esta sección. Una afirmación sobre el comportamiento de un sistema vale lo que valga la posibilidad de comprobarla, de modo que se prefirió un conjunto de resultados más corto y verificable a uno más vistoso que sólo el autor pudiera atestiguar.
+
+Conviene advertir también qué no se mide y por qué. No se presenta una comparación cuantitativa contra el proceso anterior, pese a ser la cifra que más interesaría, porque el proceso en papel no generaba los registros que permitirían calcularla: no constaba la hora en que un expediente salía de una oficina, ni quién lo consultaba, ni cuánto esperaba antes de ser turnado. Esa imposibilidad es la limitación declarada en la \autoref{subsec:limitaciones}, y es a la vez el hallazgo que motivó el proyecto. El valor del sistema no está en haber reducido una cifra conocida, sino en haber hecho medible lo que antes no lo era.
 
 \paragraph{Cumplimiento de los criterios de aceptación.}
-La Tabla~\ref{tab:resultados_criterios} contrasta cada uno de los siete criterios enunciados en la Sección~\ref{sec:propuesta} con la verificación practicada. Cinco quedan comprobados por la batería automatizada. Los dos restantes exigen el sistema desplegado y se declaran pendientes: darlos por cumplidos sin haberlos ejercido afirmaría más de lo que la evidencia sostiene, y un criterio de aceptación que se da por bueno sin ejercerlo deja de ser un criterio.
+La \autoref{tab:resultados_criterios} contrasta cada uno de los siete criterios enunciados en la \autoref{sec:propuesta} con la verificación practicada. Cinco quedan comprobados por la batería automatizada. Los dos restantes exigen el sistema desplegado y se declaran pendientes: darlos por cumplidos sin haberlos ejercido afirmaría más de lo que la evidencia sostiene, y un criterio de aceptación que se da por bueno sin ejercerlo deja de ser un criterio.
 
 \begin{table}[H]
   \centering
@@ -726,7 +743,7 @@ La Tabla~\ref{tab:resultados_criterios} contrasta cada uno de los siete criterio
 \end{table}
 
 \paragraph{Cumplimiento de los requerimientos no funcionales.}
-La Tabla~\ref{tab:resultados_rnf} contrasta la meta comprometida en la propuesta con el estado de su verificación. Las metas de desempeño bajo carga y las que involucran a personas se distinguen de las demás por una razón de método: dependen del volumen y de los usuarios reales, y ninguno de los dos puede simularse de forma que el resultado signifique algo.
+La \autoref{tab:resultados_rnf} contrasta la meta comprometida en la propuesta con el estado de su verificación. Las metas de desempeño bajo carga y las que involucran a personas se distinguen de las demás por una razón de método: dependen del volumen y de los usuarios reales, y ninguno de los dos puede simularse de forma que el resultado signifique algo.
 
 \begin{table}[H]
   \centering
@@ -744,7 +761,7 @@ La Tabla~\ref{tab:resultados_rnf} contrasta la meta comprometida en la propuesta
     RNF-04 & Respaldo diario con restauración probada & El respaldo de base y acervo está implementado y programado; la restauración queda pendiente de ejercer \\
     RNF-05 & Registro completo en no más de 8 campos y 3 pantallas, tras 30 min de capacitación & Verificado en cuanto a campos y pantallas; el tiempo de captura por personal de ventanilla queda pendiente de medir \\
     RNF-06 & Interfaz responsiva desde 1\,024 px en los navegadores del Instituto & Implementada desde 1\,024 px; la comprobación en los equipos del Instituto queda pendiente \\
-    RNF-07 & Código versionado y manual técnico de despliegue & Verificado: código en repositorio propio y manual técnico de 36 páginas entregado \\
+    RNF-07 & Código versionado y manual técnico de despliegue & Verificado en cuanto al manual técnico, de 36 páginas, y al control de versiones del código; su publicación en un repositorio accesible al Instituto queda pendiente junto con el despliegue \\
     RNF-08 & Despliegue por contenedores, equivalente en local y en el Instituto & Verificado en el entorno de desarrollo con una sola orden; la equivalencia con el entorno del Instituto queda pendiente \\
     \bottomrule
   \end{tabularx}
@@ -753,4 +770,4 @@ La Tabla~\ref{tab:resultados_rnf} contrasta la meta comprometida en la propuesta
 \paragraph{Tiempos del ciclo documental.}
 El tablero descompone el ciclo en cuatro etapas —registro y carga del documento, turnado a la oficina competente, acuse de recepción, y resolución y resguardo—, que son las cuatro transiciones que los movimientos asentados permiten medir. No se desglosa la resolución aparte del resguardo porque el sistema no registra ningún evento entre el acuse y el cierre, y fijar esa frontera por estimación produciría dos cifras que no corresponden a ningún hecho asentado. El cómputo se practica en días hábiles, con la misma definición que fija la fecha de vencimiento, y su corrección está comprobada por prueba automatizada: lo verificado es el mecanismo de medición, no una medición. Las cifras que arroje existirán cuando el sistema opere con expedientes reales, y es entonces cuando la reducción del tiempo de ciclo —el tercer propósito del objetivo general— podrá darse por demostrada.
 
-Dos decisiones de ese cálculo merecen nota, porque atienden al mismo criterio que ordena esta sección. La primera es que el tablero declara junto a cada promedio cuántos expedientes lo sostienen, de modo que una media calculada sobre unos pocos casos no se lea como una medición del universo. La segunda es que una etapa sin casos se declara como tal en lugar de promediar cero, que se leería como «se turna el mismo día». Un indicador que no distingue entre «no hay demora» y «no hay datos» induce exactamente el error que el control estadístico debía evitar.
+Dos decisiones de ese cálculo merecen nota, porque atienden al mismo criterio que ordena esta sección. La primera es que el tablero declara junto a cada promedio cuántos expedientes lo sostienen, de modo que una media calculada sobre unos pocos casos no se lea como una medición del universo. La segunda es la distinción entre ausencia de demora y ausencia de datos, ya expuesta al describir los cortes del tablero: un indicador que las confunde induce exactamente el error que el control estadístico debía evitar.
